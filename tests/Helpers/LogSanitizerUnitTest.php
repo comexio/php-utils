@@ -73,4 +73,45 @@ class LogSanitizerUnitTest extends TestCase
 
         $this->assertSame($context, LogSanitizer::sanitize($context));
     }
+
+    public function testShouldRedactSensitiveQueryParametersFromUrl(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'https://api-auth.homol.logcomex.io/api/check-token?token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized[0]);
+        $this->assertStringContainsString('token=', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldRedactGuzzleAuthOption(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'auth' => ['service-user', 'secret-password'],
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['auth']);
+    }
+
+    public function testShouldRedactSecretsInsideJsonStringBody(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '{"token":"secret-token","product":"bi-importacao"}',
+        ]);
+
+        $decoded = json_decode($sanitized['body'], true);
+
+        $this->assertSame(LogSanitizer::REDACTED, $decoded['token']);
+        $this->assertSame('bi-importacao', $decoded['product']);
+    }
+
+    public function testShouldFailClosedWhenJsonLikeStringCannotBeDecoded(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '{"token":"secret-token"',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
 }
