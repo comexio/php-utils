@@ -123,7 +123,7 @@ class HttpHelper
                     [
                         'base_url' => $urlHost,
                         'http_url_request_out' => $urlPath,
-                        'payload' => $args,
+                        'payload' => LogSanitizer::sanitize($args),
                     ]
                 );
                 self::$expectedHttpErrorCode = 400;
@@ -140,7 +140,7 @@ class HttpHelper
                 [
                     'base_url' => $urlHost,
                     'http_url_request_out' => $urlPath,
-                    'payload' => $args,
+                    'payload' => LogSanitizer::sanitize($args),
                     'request_time' => ($finalTime - $initialTime) / 1000,
                 ]
             );
