@@ -53,7 +53,7 @@ class LogSanitizerUnitTest extends TestCase
 
     public function testShouldRedactSensitiveKeysInsideObject(): void
     {
-        $payload = new stdClass();
+        $payload = new \stdClass();
         $payload->token = 'secret-token';
         $payload->product = 'bi-importacao';
 
