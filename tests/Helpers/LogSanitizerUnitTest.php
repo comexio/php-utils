@@ -1,0 +1,176 @@
+<?php
+
+
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
+
+/**
+ * Class LogSanitizerUnitTest
+ */
+class LogSanitizerUnitTest extends TestCase
+{
+    public function testShouldRedactSensitiveKeysRecursively(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'base_url' => 'api-auth.homol.logcomex.io',
+            'payload' => [
+                'http://api-auth.homol.logcomex.io/api/check-token',
+                [
+                    'headers' => [
+                        'x-infra-key' => 'da945b22-0000-0000-0000-000000000000',
+                        'authorization' => 'Bearer secret',
+                        'use-old-response' => 0,
+                    ],
+                    'json' => [
+                        'email' => 'user-email@logcomex.com',
+                        'token' => 'secret-token',
+                        'product' => 'bi-importacao',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('api-auth.homol.logcomex.io', $sanitized['base_url']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['payload'][1]['headers']['x-infra-key']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['payload'][1]['headers']['authorization']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['payload'][1]['json']['email']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['payload'][1]['json']['token']);
+        $this->assertSame('bi-importacao', $sanitized['payload'][1]['json']['product']);
+        $this->assertEquals(0, $sanitized['payload'][1]['headers']['use-old-response']);
+    }
+
+    public function testShouldRedactRegardlessOfCase(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'X-Infra-Key' => 'secret',
+            'Authorization' => 'Bearer secret',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['X-Infra-Key']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['Authorization']);
+    }
+
+    public function testShouldRedactSensitiveKeysInsideObject(): void
+    {
+        $payload = new \stdClass();
+        $payload->token = 'secret-token';
+        $payload->product = 'bi-importacao';
+
+        $sanitized = LogSanitizer::sanitize(['json' => $payload]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['json']['token']);
+        $this->assertSame('bi-importacao', $sanitized['json']['product']);
+    }
+
+    public function testShouldNotChangeNonSensitiveContext(): void
+    {
+        $context = [
+            'base_url' => 'api-auth.homol.logcomex.io',
+            'http_url_request_out' => '/api/check-token',
+            'request_time' => 0.374,
+        ];
+
+        $this->assertSame($context, LogSanitizer::sanitize($context));
+    }
+
+    public function testShouldRedactSensitiveQueryParametersFromUrl(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'https://api-auth.homol.logcomex.io/api/check-token?token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized[0]);
+        $this->assertStringContainsString('token=', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldRedactSensitiveQueryParametersFromRelativeUri(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            '/api/check-token?token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldStripCredentialsFromUrl(): void
+    {
+        $sanitized = LogSanitizer::sanitizeUrl('https://alice:secret-password@example.test/private');
+
+        $this->assertSame('https://example.test/private', $sanitized);
+        $this->assertStringNotContainsString('secret-password', $sanitized);
+    }
+
+    public function testShouldStripCredentialsFromUrlWithQuery(): void
+    {
+        $sanitized = LogSanitizer::sanitizeUrl(
+            'https://alice:secret-password@example.test/private?token=secret-token&product=x'
+        );
+
+        $this->assertStringNotContainsString('secret-password', $sanitized);
+        $this->assertStringNotContainsString('secret-token', $sanitized);
+        $this->assertStringContainsString('product=x', $sanitized);
+    }
+
+    public function testShouldRedactGuzzleAuthOption(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'auth' => ['service-user', 'secret-password'],
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['auth']);
+    }
+
+    public function testShouldRedactMultipartPartWithSensitiveName(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'multipart' => [
+                ['name' => 'token', 'contents' => 'secret-token'],
+                ['name' => 'product', 'contents' => 'bi-importacao'],
+            ],
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['multipart'][0]['contents']);
+        $this->assertSame('bi-importacao', $sanitized['multipart'][1]['contents']);
+    }
+
+    public function testShouldRedactSensitiveKeysFromEncodedQueryString(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized['query']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['query']);
+    }
+
+    public function testShouldRedactSecretsInsideJsonStringBody(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '{"token":"secret-token","product":"bi-importacao"}',
+        ]);
+
+        $decoded = json_decode($sanitized['body'], true);
+
+        $this->assertSame(LogSanitizer::REDACTED, $decoded['token']);
+        $this->assertSame('bi-importacao', $decoded['product']);
+    }
+
+    public function testShouldFailClosedWhenJsonLikeStringCannotBeDecoded(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '{"token":"secret-token"',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
+
+    public function testShouldFailClosedWhenJsonLikeStringHasLeadingWhitespace(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '  {"token":"secret-token"',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
+}

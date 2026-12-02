@@ -2,6 +2,7 @@
 
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Logcomex\PhpUtils\Facades\Logger;
 use Logcomex\PhpUtils\Loggers\LogcomexLogger;
 use Logcomex\PhpUtils\Exceptions\BadImplementationException;
@@ -111,7 +112,8 @@ class LogcomexLoggerUnitTest extends TestCase
     {
         $exception = new BadResponseException(
             "Client Error:'POST http://localhost response:[{error: true, message:'Tracking\nalready\nexists\n'}]",
-            new Request('POST', 'http://localhost')
+            new Request('POST', 'http://localhost'),
+            new Response()
         );
         $context = [
             'fieldWithDoubleQuotes' => "Test\n\n",
