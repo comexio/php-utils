@@ -81,7 +81,9 @@ class HttpHelper
     public function __call($method, $args)
     {
         $url = parse_url($args[0]);
-        $urlHost = $url['host'] ?? $this->clientConfig['base_uri'] ?? '';
+        $baseUri = $this->clientConfig['base_uri'] ?? '';
+        $baseUriHost = $baseUri !== '' ? parse_url($baseUri, PHP_URL_HOST) : null;
+        $urlHost = $url['host'] ?? $baseUriHost ?? '';
         $urlPath = $url['path'] ?? '';
 
         if (!empty($tracerValue = TracerSingleton::getTraceValue())) {
