@@ -11,6 +11,11 @@ quem esta na 2.x continua na 2.x.
 - Parametros com default `null` passam a declarar o tipo nullable explicito (deprecation do PHP 8.4+).
 - Dev/CI: PHPUnit 11, Lumen 11, stacks PHP 8.2 e 8.5 (xdebug 3.5.3).
 
+### Security
+- `HttpHelper`: o log `PHU-INF-001` gravava os argumentos da requisicao sem tratamento, expondo credenciais
+  (`x-infra-key`, `x-api-key`, `apiKey`, `api_key`, `authorization`, `token`, `password`). O payload agora passa pelo
+  novo `CredentialMaskerHelper::mask()`, que troca esses valores por `[REDACTED]` em headers, body, query string e URL.
+
 ## [2.x](https://github.com/comexio/php-utils/compare/1.x...2.x) - 2022-10-03
 
 ### About

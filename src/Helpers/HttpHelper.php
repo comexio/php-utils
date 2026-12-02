@@ -121,9 +121,9 @@ class HttpHelper
                 Logger::info(
                     LogEnum::REQUEST_HTTP_OUT,
                     [
-                        'base_url' => $urlHost,
+                        'base_url' => CredentialMaskerHelper::mask($urlHost),
                         'http_url_request_out' => $urlPath,
-                        'payload' => $args,
+                        'payload' => CredentialMaskerHelper::mask($args),
                     ]
                 );
                 self::$expectedHttpErrorCode = 400;
@@ -138,9 +138,9 @@ class HttpHelper
             Logger::info(
                 LogEnum::REQUEST_HTTP_OUT,
                 [
-                    'base_url' => $urlHost,
+                    'base_url' => CredentialMaskerHelper::mask($urlHost),
                     'http_url_request_out' => $urlPath,
-                    'payload' => $args,
+                    'payload' => CredentialMaskerHelper::mask($args),
                     'request_time' => ($finalTime - $initialTime) / 1000,
                 ]
             );
