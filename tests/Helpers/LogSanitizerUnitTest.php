@@ -85,6 +85,35 @@ class LogSanitizerUnitTest extends TestCase
         $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
     }
 
+    public function testShouldRedactSensitiveQueryParametersFromRelativeUri(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            '/api/check-token?token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldStripCredentialsFromUrl(): void
+    {
+        $sanitized = LogSanitizer::sanitizeUrl('https://alice:secret-password@example.test/private');
+
+        $this->assertSame('https://example.test/private', $sanitized);
+        $this->assertStringNotContainsString('secret-password', $sanitized);
+    }
+
+    public function testShouldStripCredentialsFromUrlWithQuery(): void
+    {
+        $sanitized = LogSanitizer::sanitizeUrl(
+            'https://alice:secret-password@example.test/private?token=secret-token&product=x'
+        );
+
+        $this->assertStringNotContainsString('secret-password', $sanitized);
+        $this->assertStringNotContainsString('secret-token', $sanitized);
+        $this->assertStringContainsString('product=x', $sanitized);
+    }
+
     public function testShouldRedactGuzzleAuthOption(): void
     {
         $sanitized = LogSanitizer::sanitize([
@@ -92,6 +121,29 @@ class LogSanitizerUnitTest extends TestCase
         ]);
 
         $this->assertSame(LogSanitizer::REDACTED, $sanitized['auth']);
+    }
+
+    public function testShouldRedactMultipartPartWithSensitiveName(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'multipart' => [
+                ['name' => 'token', 'contents' => 'secret-token'],
+                ['name' => 'product', 'contents' => 'bi-importacao'],
+            ],
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['multipart'][0]['contents']);
+        $this->assertSame('bi-importacao', $sanitized['multipart'][1]['contents']);
+    }
+
+    public function testShouldRedactSensitiveKeysFromEncodedQueryString(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized['query']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['query']);
     }
 
     public function testShouldRedactSecretsInsideJsonStringBody(): void
@@ -110,6 +162,15 @@ class LogSanitizerUnitTest extends TestCase
     {
         $sanitized = LogSanitizer::sanitize([
             'body' => '{"token":"secret-token"',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
+
+    public function testShouldFailClosedWhenJsonLikeStringHasLeadingWhitespace(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'body' => '  {"token":"secret-token"',
         ]);
 
         $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
