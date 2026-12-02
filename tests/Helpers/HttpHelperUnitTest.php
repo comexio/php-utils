@@ -13,6 +13,7 @@ use Logcomex\PhpUtils\Enumerators\LogEnum;
 use Logcomex\PhpUtils\Exceptions\BadImplementationException;
 use Logcomex\PhpUtils\Helpers\HttpHelper;
 use Logcomex\PhpUtils\Singletons\TracerSingleton;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -398,6 +399,53 @@ class HttpHelperUnitTest extends TestCase
         $this->assertLogContent('payload');
     }
 
+    /**
+     * @return array
+     */
+    public static function appModeProvider(): array
+    {
+        return [
+            'mocked request' => ['test'],
+            'real request' => ['prod'],
+        ];
+    }
+
+    /**
+     * @param string $appMode
+     * @return void
+     */
+    #[DataProvider('appModeProvider')]
+    public function testRequestLogDoesNotExposeCredentials(string $appMode): void
+    {
+        config(['app.mode' => $appMode,]);
+        $secret = 's3cr3t-value';
+        $httpHelper = new HttpHelper();
+
+        try {
+            $httpHelper->post("api/mocked?api_key={$secret}", [
+                RequestOptions::HEADERS => [
+                    'x-infra-key' => $secret,
+                    'x-api-key' => $secret,
+                    'authorization' => "Bearer {$secret}",
+                ],
+                RequestOptions::JSON => [
+                    'apiKey' => $secret,
+                    'token' => $secret,
+                    'password' => $secret,
+                    'email' => 'visible@test.com',
+                ],
+            ]);
+        } catch (Exception $exception) {
+            // fora do test mode a requisicao falha, mas o log e escrito mesmo assim.
+        }
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+        $this->assertStringContainsString(LogEnum::REQUEST_HTTP_OUT, $logContent);
+        $this->assertStringContainsString('visible@test.com', $logContent);
+        $this->assertStringContainsString('x-infra-key', $logContent);
+        $this->assertStringNotContainsString($secret, $logContent);
+    }
+
     public function testRequestNotMockedSaveRequestTime(): void
     {
         config(['app.mode' => 'prod',]);
@@ -421,8 +469,9 @@ class HttpHelperUnitTest extends TestCase
         }
         $log = $this->getLastLogJson();
 
-        $this->assertIsFloat($log['request_time']);
-        $this->assertEquals(5, strlen((string) $log['request_time']));
+        $this->assertIsNumeric($log['request_time']);
+        $this->assertGreaterThanOrEqual(0, $log['request_time']);
+        $this->assertEquals(round($log['request_time'], 3), $log['request_time']);
     }
 
     /**

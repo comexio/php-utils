@@ -4,20 +4,24 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - name: Cache Composer Downloads
-        uses: actions/cache@v2
-        with:
-          path: vendor/
-          key: ${{ runner.OS }}-composer-${{ hashFiles('**/composer.lock') }}
+      - uses: actions/checkout@v4
 
       - name: Setup Environment
         run: docker compose -f .docker/docker-compose.yml up -d
 
-      - name: Installing dependencies
-        run: docker exec php8 composer install --optimize-autoloader
+      - name: Stack PHP 8.2 | Installing dependencies
+        run: docker exec stackPhp852 composer install --optimize-autoloader
 
-      - name: Executando testes únitarios
-        run: docker exec php8 ./vendor/bin/phpunit --coverage-clover=coverage.xml
+      - name: Stack PHP 8.2 | Executando testes únitarios
+        run: docker exec stackPhp852 ./vendor/bin/phpunit --coverage-clover=coverage.xml
+
+      - name: Removing vendor folder and composer.lock file
+        run: docker exec stackPhp852 rm -rf vendor composer.lock
+
+      - name: Stack PHP 8.5 | Installing dependencies
+        run: docker exec stackPhp85 composer install --optimize-autoloader
+
+      - name: Stack PHP 8.5 | Executando testes únitarios
+        run: docker exec stackPhp85 ./vendor/bin/phpunit --coverage-clover=coverage.xml

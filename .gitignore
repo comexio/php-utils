@@ -4,5 +4,6 @@
 Homestead.json
 Homestead.yaml
 .phpunit.result.cache
+.phpunit.cache
 /report
-composer.lock
+composer.lock.phpunit.cache
