@@ -446,6 +446,31 @@ class HttpHelperUnitTest extends TestCase
 
         self::assertEquals('foo=bar', $response1->getHeaders()['Set-Cookie'][0]);
     }
+
+    /**
+     * @return void
+     */
+    public function testRequestLogShouldNotLeakSensitiveData(): void
+    {
+        TracerSingleton::setTraceValue('test');
+        config(['tracer.headersToPropagate' => ['x-tracer-id']]);
+
+        $httpHelper = new HttpHelper();
+        $httpHelper->post('api/mocked', [
+            RequestOptions::HEADERS => ['x-infra-key' => 'secret-infra-key'],
+            RequestOptions::JSON => [
+                'token' => 'secret-token',
+                'email' => 'user-email@logcomex.com',
+            ],
+        ]);
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+        $this->assertStringContainsString(LogEnum::REQUEST_HTTP_OUT, $logContent);
+        $this->assertStringNotContainsString('secret-infra-key', $logContent);
+        $this->assertStringNotContainsString('secret-token', $logContent);
+        $this->assertStringNotContainsString('user-email@logcomex.com', $logContent);
+    }
 }
 
 /**
