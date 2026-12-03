@@ -253,6 +253,7 @@ $app->routeMiddleware([
 > It is a class that provides a log for each request in your api.
 > You can choose what you gonna print in the log, such as: request-header, request-server, request-payload,
 > response-header, response-content, response-time, and trace-id.
+> All logged data is sanitized by `LogSanitizer`, so sensitive values are redacted before being written (e.g. `authorization`/`HTTP_AUTHORIZATION`, `x-api-key`/`HTTP_X_API_KEY`, `QUERY_STRING`, and payload keys such as `token`, `senha`, `certificate_password` and `cert_key`). The original request data is not modified.
 > <br><br> The .env configuration:
 
 | Env Variable | Type		  | Description |
