@@ -15,6 +15,13 @@ class LogSanitizer
     public const REDACTED = '[REDACTED]';
 
     /**
+     * Chaves sensiveis adicionais definidas no .env da aplicacao (separadas por virgula).
+     *
+     * @var string
+     */
+    private const SENSITIVE_KEYS_ENV = 'PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS';
+
+    /**
      * @var array
      */
     private const SENSITIVE_KEYS = [
@@ -46,6 +53,20 @@ class LogSanitizer
         'query',
         'body',
     ];
+
+    /**
+     * Chaves sensiveis resolvidas (pre-definidas + extras do .env).
+     *
+     * @var array|null
+     */
+    private static $resolvedSensitiveKeys;
+
+    /**
+     * Valor bruto do .env usado no cache atual, para invalidar quando ele mudar.
+     *
+     * @var string|null
+     */
+    private static $resolvedSensitiveKeysFromEnv;
 
     /**
      * @param mixed $data
@@ -239,7 +260,75 @@ class LogSanitizer
      */
     private static function isSensitiveKey($key): bool
     {
-        return in_array(strtolower((string) $key), self::SENSITIVE_KEYS, true);
+        return in_array(strtolower((string) $key), self::getSensitiveKeys(), true);
+    }
+
+    /**
+     * Mescla as chaves pre-definidas com as definidas no .env da aplicacao.
+     *
+     * @return array
+     */
+    private static function getSensitiveKeys(): array
+    {
+        $fromEnv = self::getSensitiveKeysFromEnv();
+
+        if (self::$resolvedSensitiveKeys === null || self::$resolvedSensitiveKeysFromEnv !== $fromEnv) {
+            self::$resolvedSensitiveKeysFromEnv = $fromEnv;
+            self::$resolvedSensitiveKeys = self::mergeSensitiveKeys($fromEnv);
+        }
+
+        return self::$resolvedSensitiveKeys;
+    }
+
+    /**
+     * @param string|null $fromEnv
+     * @return array
+     */
+    private static function mergeSensitiveKeys(?string $fromEnv): array
+    {
+        return array_values(array_unique(array_merge(
+            self::SENSITIVE_KEYS,
+            self::parseSensitiveKeysFromEnv($fromEnv)
+        )));
+    }
+
+    /**
+     * Quebra o valor do .env por virgula e normaliza cada chave (trim + lowercase),
+     * descartando entradas vazias.
+     *
+     * @param string|null $fromEnv
+     * @return array
+     */
+    private static function parseSensitiveKeysFromEnv(?string $fromEnv): array
+    {
+        if ($fromEnv === null) {
+            return [];
+        }
+
+        $keys = [];
+        foreach (explode(',', $fromEnv) as $key) {
+            $key = strtolower(trim($key));
+            if ($key !== '') {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @return string|null
+     */
+    private static function getSensitiveKeysFromEnv(): ?string
+    {
+        if (function_exists('env')) {
+            $value = env(self::SENSITIVE_KEYS_ENV);
+        } else {
+            $value = getenv(self::SENSITIVE_KEYS_ENV);
+            $value = $value === false ? null : $value;
+        }
+
+        return is_string($value) ? $value : null;
     }
 
     /**

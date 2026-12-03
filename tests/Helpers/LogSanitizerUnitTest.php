@@ -8,6 +8,18 @@ use Logcomex\PhpUtils\Helpers\LogSanitizer;
  */
 class LogSanitizerUnitTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->unsetEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->unsetEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+        parent::tearDown();
+    }
+
     public function testShouldRedactSensitiveKeysRecursively(): void
     {
         $sanitized = LogSanitizer::sanitize([
@@ -172,5 +184,72 @@ class LogSanitizerUnitTest extends TestCase
         ]);
 
         $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
+
+    public function testShouldRedactExtraSensitiveKeysDefinedInEnv(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'jwt_token,senhaRede');
+
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret-jwt',
+            'senhaRede' => 'secret-network-password',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['jwt_token']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['senhaRede']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    public function testShouldMergeExtraSensitiveKeysRegardlessOfCaseAndSpaces(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', ' JWT_Token , senhaRede ');
+
+        $sanitized = LogSanitizer::sanitize([
+            'JWT_TOKEN' => 'secret',
+            'SenhaRede' => 'secret',
+            'authorization' => 'Bearer secret',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['JWT_TOKEN']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['SenhaRede']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['authorization']);
+    }
+
+    public function testShouldNotRedactExtraKeysWhenEnvIsNotDefined(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret-jwt',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame('secret-jwt', $sanitized['jwt_token']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    public function testShouldIgnoreEmptyEntriesInEnv(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'jwt_token,,  ,senhaRede');
+
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['jwt_token']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    private function setEnv(string $key, string $value): void
+    {
+        putenv("{$key}={$value}");
+        $_ENV[$key] = $value;
+        $_SERVER[$key] = $value;
+    }
+
+    private function unsetEnv(string $key): void
+    {
+        putenv($key);
+        unset($_ENV[$key], $_SERVER[$key]);
     }
 }
