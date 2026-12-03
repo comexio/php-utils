@@ -240,6 +240,61 @@ class LogSanitizerUnitTest extends TestCase
         $this->assertSame('bi-importacao', $sanitized['product']);
     }
 
+    public function testShouldRedactDotNotationKeyFromUrlQuery(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'https://example.test/login?client.secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldRedactDotNotationKeyFromEncodedQueryAndBody(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'client.secret=secret123&product=bi-importacao',
+            'body' => 'client.secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized['query']);
+        $this->assertStringNotContainsString('secret123', $sanitized['body']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['query']);
+    }
+
+    public function testShouldRedactSpaceNotationKeyFromEncodedQuery(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'client+secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized['query']);
+    }
+
+    public function testShouldKeepExactNameMatchingForArraysAndJson(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'client.secret' => 'dot-secret',
+            'client_secret' => 'underscore-secret',
+            'payload' => '{"client.secret":"dot-secret","client_secret":"underscore-secret"}',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['client.secret']);
+        $this->assertSame('underscore-secret', $sanitized['client_secret']);
+
+        $decoded = json_decode($sanitized['payload'], true);
+        $this->assertSame(LogSanitizer::REDACTED, $decoded['client.secret']);
+        $this->assertSame('underscore-secret', $decoded['client_secret']);
+    }
+
     private function setEnv(string $key, string $value): void
     {
         putenv("{$key}={$value}");
