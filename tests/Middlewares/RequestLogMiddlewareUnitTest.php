@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Request;
 use Logcomex\PhpUtils\Middlewares\RequestLogMiddleware;
 
 /**
@@ -61,5 +62,73 @@ class RequestLogMiddlewareUnitTest extends TestCase
         $response = $middleware->getSetting('test', true);
         $this->assertIsBool($response);
         $this->assertFalse($response);
+    }
+
+    /**
+     * @return void
+     */
+    public function testShouldNotLeakSensitiveDataInRequestLog(): void
+    {
+        $request = Request::create(
+            '/request-log-middleware?token=secret-query&product=bi-importacao',
+            'POST',
+            [
+                'cert_key' => 'secret-cert-key',
+                'senha' => 'secret-senha',
+                'certificate_password' => 'secret-certificate-password',
+                'product' => 'bi-importacao-payload',
+            ],
+            [],
+            [],
+            [
+                'HTTP_X_API_KEY' => 'secret-api-key',
+                'HTTP_AUTHORIZATION' => 'Bearer secret-authorization',
+            ]
+        );
+
+        $middleware = new RequestLogMiddleware();
+        $middleware->handle($request, function () {
+            return response()->json(['status' => 'ok']);
+        });
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+        $this->assertStringContainsString('[[REQUEST_INFO]]', $logContent);
+        $this->assertStringNotContainsString('secret-api-key', $logContent);
+        $this->assertStringNotContainsString('secret-authorization', $logContent);
+        $this->assertStringNotContainsString('secret-query', $logContent);
+        $this->assertStringNotContainsString('secret-cert-key', $logContent);
+        $this->assertStringNotContainsString('secret-senha', $logContent);
+        $this->assertStringNotContainsString('secret-certificate-password', $logContent);
+        $this->assertStringContainsString('bi-importacao-payload', $logContent);
+    }
+
+    /**
+     * @return void
+     */
+    public function testShouldNotMutateRequestDataWhenLogging(): void
+    {
+        $request = Request::create(
+            '/request-log-middleware?token=secret-query',
+            'POST',
+            ['cert_key' => 'secret-cert-key', 'senha' => 'secret-senha'],
+            [],
+            [],
+            [
+                'HTTP_X_API_KEY' => 'secret-api-key',
+                'HTTP_AUTHORIZATION' => 'Bearer secret-authorization',
+            ]
+        );
+
+        $middleware = new RequestLogMiddleware();
+        $middleware->handle($request, function () {
+            return response()->json(['status' => 'ok']);
+        });
+
+        $this->assertSame('secret-api-key', $request->headers->get('x-api-key'));
+        $this->assertSame('Bearer secret-authorization', $request->headers->get('authorization'));
+        $this->assertSame('secret-cert-key', $request->input('cert_key'));
+        $this->assertSame('secret-senha', $request->input('senha'));
+        $this->assertSame('secret-query', $request->query->get('token'));
     }
 }

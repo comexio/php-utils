@@ -41,6 +41,9 @@ class LogSanitizer
         'refresh_token',
         'email',
         'auth',
+        'senha',
+        'certificate_password',
+        'cert_key',
     ];
 
     /**
@@ -52,6 +55,7 @@ class LogSanitizer
     private const ENCODED_FIELD_KEYS = [
         'query',
         'body',
+        'query_string',
     ];
 
     /**
@@ -286,7 +290,28 @@ class LogSanitizer
             return true;
         }
 
+        $headerName = self::headerNameFromServerKey($normalized);
+        if ($headerName !== null && in_array($headerName, self::getSensitiveKeys(), true)) {
+            return true;
+        }
+
         return $encodedContext && in_array($normalized, self::getEncodedSensitiveKeys(), true);
+    }
+
+    /**
+     * Converte uma chave de server no nome de header equivalente
+     * (ex.: HTTP_X_API_KEY -> x-api-key), ou null se nao for um header.
+     *
+     * @param string $key
+     * @return string|null
+     */
+    private static function headerNameFromServerKey(string $key): ?string
+    {
+        if (strpos($key, 'http_') !== 0) {
+            return null;
+        }
+
+        return str_replace('_', '-', substr($key, 5));
     }
 
     /**

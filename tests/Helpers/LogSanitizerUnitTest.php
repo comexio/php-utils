@@ -295,6 +295,44 @@ class LogSanitizerUnitTest extends TestCase
         $this->assertSame('underscore-secret', $decoded['client_secret']);
     }
 
+    public function testShouldRedactServerHeaderKeys(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'HTTP_X_API_KEY' => 'secret-api-key',
+            'HTTP_AUTHORIZATION' => 'Bearer secret-authorization',
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['HTTP_X_API_KEY']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['HTTP_AUTHORIZATION']);
+        $this->assertSame('application/json', $sanitized['HTTP_ACCEPT']);
+    }
+
+    public function testShouldSanitizeServerQueryString(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'QUERY_STRING' => 'token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized['QUERY_STRING']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['QUERY_STRING']);
+    }
+
+    public function testShouldRedactAdditionalBuiltInKeys(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'senha' => 'secret-senha',
+            'certificate_password' => 'secret-certificate-password',
+            'cert_key' => 'secret-cert-key',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['senha']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['certificate_password']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['cert_key']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
     private function setEnv(string $key, string $value): void
     {
         putenv("{$key}={$value}");
