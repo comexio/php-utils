@@ -188,6 +188,27 @@ class ProductEnum
 $allProducts = ProductEnum::all();
 ```
 
+#### LogSanitizer
+
+> It's a helper that recursively redacts sensitive keys (e.g. `authorization`, `token`, `password`) from data before it is logged.
+
+> Besides the built-in keys, you can add application-specific sensitive keys through the env variable below (comma separated).
+> They are merged with the built-in list, so the default behaviour is preserved.
+
+| Env Variable | Type | Description |
+| ---------- | -------------- | ----------- |
+| PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS | string | Extra sensitive keys to redact, separated by comma (e.g. `jwt_token,senhaRede`) |
+
+``` php
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
+
+// With PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS="jwt_token,senhaRede"
+LogSanitizer::sanitize([
+    'jwt_token' => 'secret', // becomes [REDACTED]
+    'product' => 'bi-importacao',
+]);
+```
+
 ## Loggers
 
 > The idea of this package is provide all the Loggers classes.
