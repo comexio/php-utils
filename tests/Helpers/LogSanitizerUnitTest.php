@@ -8,6 +8,18 @@ use Logcomex\PhpUtils\Helpers\LogSanitizer;
  */
 class LogSanitizerUnitTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->unsetEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->unsetEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+        parent::tearDown();
+    }
+
     public function testShouldRedactSensitiveKeysRecursively(): void
     {
         $sanitized = LogSanitizer::sanitize([
@@ -172,5 +184,165 @@ class LogSanitizerUnitTest extends TestCase
         ]);
 
         $this->assertSame(LogSanitizer::REDACTED, $sanitized['body']);
+    }
+
+    public function testShouldRedactExtraSensitiveKeysDefinedInEnv(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'jwt_token,senhaRede');
+
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret-jwt',
+            'senhaRede' => 'secret-network-password',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['jwt_token']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['senhaRede']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    public function testShouldMergeExtraSensitiveKeysRegardlessOfCaseAndSpaces(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', ' JWT_Token , senhaRede ');
+
+        $sanitized = LogSanitizer::sanitize([
+            'JWT_TOKEN' => 'secret',
+            'SenhaRede' => 'secret',
+            'authorization' => 'Bearer secret',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['JWT_TOKEN']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['SenhaRede']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['authorization']);
+    }
+
+    public function testShouldNotRedactExtraKeysWhenEnvIsNotDefined(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret-jwt',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame('secret-jwt', $sanitized['jwt_token']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    public function testShouldIgnoreEmptyEntriesInEnv(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'jwt_token,,  ,senhaRede');
+
+        $sanitized = LogSanitizer::sanitize([
+            'jwt_token' => 'secret',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['jwt_token']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    public function testShouldRedactDotNotationKeyFromUrlQuery(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'https://example.test/login?client.secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized[0]);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized[0]);
+    }
+
+    public function testShouldRedactDotNotationKeyFromEncodedQueryAndBody(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'client.secret=secret123&product=bi-importacao',
+            'body' => 'client.secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized['query']);
+        $this->assertStringNotContainsString('secret123', $sanitized['body']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['query']);
+    }
+
+    public function testShouldRedactSpaceNotationKeyFromEncodedQuery(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'query' => 'client+secret=secret123&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret123', $sanitized['query']);
+    }
+
+    public function testShouldKeepExactNameMatchingForArraysAndJson(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        $sanitized = LogSanitizer::sanitize([
+            'client.secret' => 'dot-secret',
+            'client_secret' => 'underscore-secret',
+            'payload' => '{"client.secret":"dot-secret","client_secret":"underscore-secret"}',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['client.secret']);
+        $this->assertSame('underscore-secret', $sanitized['client_secret']);
+
+        $decoded = json_decode($sanitized['payload'], true);
+        $this->assertSame(LogSanitizer::REDACTED, $decoded['client.secret']);
+        $this->assertSame('underscore-secret', $decoded['client_secret']);
+    }
+
+    public function testShouldRedactServerHeaderKeys(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'HTTP_X_API_KEY' => 'secret-api-key',
+            'HTTP_AUTHORIZATION' => 'Bearer secret-authorization',
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['HTTP_X_API_KEY']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['HTTP_AUTHORIZATION']);
+        $this->assertSame('application/json', $sanitized['HTTP_ACCEPT']);
+    }
+
+    public function testShouldSanitizeServerQueryString(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'QUERY_STRING' => 'token=secret-token&product=bi-importacao',
+        ]);
+
+        $this->assertStringNotContainsString('secret-token', $sanitized['QUERY_STRING']);
+        $this->assertStringContainsString('product=bi-importacao', $sanitized['QUERY_STRING']);
+    }
+
+    public function testShouldRedactAdditionalBuiltInKeys(): void
+    {
+        $sanitized = LogSanitizer::sanitize([
+            'senha' => 'secret-senha',
+            'certificate_password' => 'secret-certificate-password',
+            'cert_key' => 'secret-cert-key',
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['senha']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['certificate_password']);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized['cert_key']);
+        $this->assertSame('bi-importacao', $sanitized['product']);
+    }
+
+    private function setEnv(string $key, string $value): void
+    {
+        putenv("{$key}={$value}");
+        $_ENV[$key] = $value;
+        $_SERVER[$key] = $value;
+    }
+
+    private function unsetEnv(string $key): void
+    {
+        putenv($key);
+        unset($_ENV[$key], $_SERVER[$key]);
     }
 }
