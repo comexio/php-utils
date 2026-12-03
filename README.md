@@ -188,6 +188,28 @@ class ProductEnum
 $allProducts = ProductEnum::all();
 ```
 
+#### LogSanitizer
+
+> It's a helper that recursively redacts sensitive keys (e.g. `authorization`, `token`, `password`) from data before it is logged.
+
+> Besides the built-in keys, you can add application-specific sensitive keys through the env variable below (comma separated).
+> They are merged with the built-in list, so the default behaviour is preserved.
+> Keys containing `.` or spaces are also matched in encoded query/body strings and URL query strings, where PHP's `parse_str` normalizes them to `_` (e.g. a key configured as `client.secret` redacts `client_secret`).
+
+| Env Variable | Type | Description |
+| ---------- | -------------- | ----------- |
+| PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS | string | Extra sensitive keys to redact, separated by comma (e.g. `jwt_token,senhaRede`) |
+
+``` php
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
+
+// With PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS="jwt_token,senhaRede"
+LogSanitizer::sanitize([
+    'jwt_token' => 'secret', // becomes [REDACTED]
+    'product' => 'bi-importacao',
+]);
+```
+
 ## Loggers
 
 > The idea of this package is provide all the Loggers classes.
@@ -236,6 +258,7 @@ $app->routeMiddleware([
 > It is a class that provides a log for each request in your api.
 > You can choose what you gonna print in the log, such as: request-header, request-server, request-payload,
 > response-header, response-content, response-time, and trace-id.
+> All logged data is sanitized by `LogSanitizer`, so sensitive values are redacted before being written (e.g. `authorization`/`HTTP_AUTHORIZATION`, `x-api-key`/`HTTP_X_API_KEY`, `QUERY_STRING`, and payload keys such as `token`, `senha`, `certificate_password` and `cert_key`). The original request data is not modified.
 > <br><br> The .env configuration:
 
 | Env Variable | Type		  | Description |

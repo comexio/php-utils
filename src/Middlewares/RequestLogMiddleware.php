@@ -5,6 +5,7 @@ namespace Logcomex\PhpUtils\Middlewares;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 use Logcomex\PhpUtils\Logs\RequestInfoLog;
 use Logcomex\PhpUtils\Singletons\TracerSingleton;
 
@@ -37,7 +38,7 @@ class RequestLogMiddleware
         $requestLog = new RequestInfoLog();
 
         if ($this->getSetting('enable-request-header', true)) {
-            $requestLog->setRequestHeaders($request->headers->all());
+            $requestLog->setRequestHeaders(LogSanitizer::sanitize($request->headers->all()));
         }
 
         if ($this->getSetting('enable-request-server', true)) {
@@ -50,21 +51,21 @@ class RequestLogMiddleware
                     ->toArray();
             }
 
-            $requestLog->setRequestServer($requestServerContent);
+            $requestLog->setRequestServer(LogSanitizer::sanitize($requestServerContent));
         }
 
         if ($this->getSetting('enable-request-payload', true)) {
-            $requestLog->setRequestPayload($request->all());
+            $requestLog->setRequestPayload(LogSanitizer::sanitize($request->all()));
         }
 
         $response = $next($request);
 
         if ($this->getSetting('enable-response-header', true)) {
-            $requestLog->setResponseHeaders($response->headers->all());
+            $requestLog->setResponseHeaders(LogSanitizer::sanitize($response->headers->all()));
         }
 
         if ($this->getSetting('enable-response-content', false)) {
-            $requestLog->setResponseContent($response->original);
+            $requestLog->setResponseContent(LogSanitizer::sanitize($response->original));
         }
 
         if ($this->getSetting('enable-response-time', true)) {
