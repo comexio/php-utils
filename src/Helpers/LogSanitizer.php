@@ -15,6 +15,13 @@ class LogSanitizer
     public const REDACTED = '[REDACTED]';
 
     /**
+     * Chaves sensiveis adicionais definidas no .env da aplicacao (separadas por virgula).
+     *
+     * @var string
+     */
+    private const SENSITIVE_KEYS_ENV = 'PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS';
+
+    /**
      * @var array
      */
     private const SENSITIVE_KEYS = [
@@ -34,6 +41,9 @@ class LogSanitizer
         'refresh_token',
         'email',
         'auth',
+        'senha',
+        'certificate_password',
+        'cert_key',
     ];
 
     /**
@@ -45,7 +55,30 @@ class LogSanitizer
     private const ENCODED_FIELD_KEYS = [
         'query',
         'body',
+        'query_string',
     ];
+
+    /**
+     * Chaves sensiveis resolvidas (pre-definidas + extras do .env).
+     *
+     * @var array|null
+     */
+    private static $resolvedSensitiveKeys;
+
+    /**
+     * Valor bruto do .env usado no cache atual, para invalidar quando ele mudar.
+     *
+     * @var string|null
+     */
+    private static $resolvedSensitiveKeysFromEnv;
+
+    /**
+     * Chaves sensiveis aplicaveis a caminhos "encoded" (query/form), nos quais o
+     * parse_str() converte pontos e espacos dos nomes em underscore.
+     *
+     * @var array|null
+     */
+    private static $resolvedEncodedSensitiveKeys;
 
     /**
      * @param mixed $data
@@ -53,8 +86,18 @@ class LogSanitizer
      */
     public static function sanitize($data)
     {
+        return self::sanitizeValue($data, false);
+    }
+
+    /**
+     * @param mixed $data
+     * @param bool $encodedContext
+     * @return mixed
+     */
+    private static function sanitizeValue($data, bool $encodedContext)
+    {
         if (is_array($data)) {
-            return self::sanitizeArray($data);
+            return self::sanitizeArray($data, $encodedContext);
         }
 
         if (is_object($data)) {
@@ -68,7 +111,7 @@ class LogSanitizer
                 return $decoded;
             }
 
-            return self::sanitize($decoded);
+            return self::sanitizeValue($decoded, $encodedContext);
         }
 
         if (is_string($data)) {
@@ -80,9 +123,10 @@ class LogSanitizer
 
     /**
      * @param array $data
+     * @param bool $encodedContext
      * @return array
      */
-    private static function sanitizeArray(array $data): array
+    private static function sanitizeArray(array $data, bool $encodedContext = false): array
     {
         // Parte multipart/form (ex.: Guzzle): ['name' => 'token', 'contents' => 'secret'].
         $sensitivePart = isset($data['name'])
@@ -92,7 +136,7 @@ class LogSanitizer
 
         $sanitized = [];
         foreach ($data as $key => $value) {
-            if (self::isSensitiveKey($key)) {
+            if (self::isSensitiveKey($key, $encodedContext)) {
                 $sanitized[$key] = self::REDACTED;
                 continue;
             }
@@ -107,7 +151,7 @@ class LogSanitizer
                 continue;
             }
 
-            $sanitized[$key] = self::sanitize($value);
+            $sanitized[$key] = self::sanitizeValue($value, $encodedContext);
         }
 
         return $sanitized;
@@ -141,7 +185,7 @@ class LogSanitizer
         }
 
         parse_str($query, $parameters);
-        $parameters = self::sanitize($parameters);
+        $parameters = self::sanitizeValue($parameters, true);
 
         return $base . '?' . http_build_query($parameters) . $fragment;
     }
@@ -176,7 +220,7 @@ class LogSanitizer
 
         parse_str($value, $parameters);
 
-        return http_build_query(self::sanitize($parameters));
+        return http_build_query(self::sanitizeValue($parameters, true));
     }
 
     /**
@@ -235,11 +279,140 @@ class LogSanitizer
 
     /**
      * @param mixed $key
+     * @param bool $encodedContext
      * @return bool
      */
-    private static function isSensitiveKey($key): bool
+    private static function isSensitiveKey($key, bool $encodedContext = false): bool
     {
-        return in_array(strtolower((string) $key), self::SENSITIVE_KEYS, true);
+        $normalized = strtolower((string) $key);
+
+        if (in_array($normalized, self::getSensitiveKeys(), true)) {
+            return true;
+        }
+
+        $headerName = self::headerNameFromServerKey($normalized);
+        if ($headerName !== null && in_array($headerName, self::getSensitiveKeys(), true)) {
+            return true;
+        }
+
+        return $encodedContext && in_array($normalized, self::getEncodedSensitiveKeys(), true);
+    }
+
+    /**
+     * Converte uma chave de server no nome de header equivalente
+     * (ex.: HTTP_X_API_KEY -> x-api-key), ou null se nao for um header.
+     *
+     * @param string $key
+     * @return string|null
+     */
+    private static function headerNameFromServerKey(string $key): ?string
+    {
+        if (strpos($key, 'http_') !== 0) {
+            return null;
+        }
+
+        return str_replace('_', '-', substr($key, 5));
+    }
+
+    /**
+     * Chaves pre-definidas mescladas com as definidas no .env da aplicacao.
+     *
+     * @return array
+     */
+    private static function getSensitiveKeys(): array
+    {
+        self::resolveSensitiveKeys();
+
+        return self::$resolvedSensitiveKeys;
+    }
+
+    /**
+     * Chaves sensiveis no formato que o parse_str() produz em caminhos encoded,
+     * onde pontos e espacos dos nomes viram underscore (ex.: client.secret -> client_secret).
+     *
+     * @return array
+     */
+    private static function getEncodedSensitiveKeys(): array
+    {
+        self::resolveSensitiveKeys();
+
+        return self::$resolvedEncodedSensitiveKeys;
+    }
+
+    /**
+     * @return void
+     */
+    private static function resolveSensitiveKeys(): void
+    {
+        $fromEnv = self::getSensitiveKeysFromEnv();
+
+        if (self::$resolvedSensitiveKeys !== null && self::$resolvedSensitiveKeysFromEnv === $fromEnv) {
+            return;
+        }
+
+        self::$resolvedSensitiveKeysFromEnv = $fromEnv;
+        self::$resolvedSensitiveKeys = self::mergeSensitiveKeys($fromEnv);
+
+        $encodedKeys = self::$resolvedSensitiveKeys;
+        foreach (self::$resolvedSensitiveKeys as $key) {
+            $mangled = str_replace(['.', ' '], '_', $key);
+            if ($mangled !== $key) {
+                $encodedKeys[] = $mangled;
+            }
+        }
+
+        self::$resolvedEncodedSensitiveKeys = array_values(array_unique($encodedKeys));
+    }
+
+    /**
+     * @param string|null $fromEnv
+     * @return array
+     */
+    private static function mergeSensitiveKeys(?string $fromEnv): array
+    {
+        return array_values(array_unique(array_merge(
+            self::SENSITIVE_KEYS,
+            self::parseSensitiveKeysFromEnv($fromEnv)
+        )));
+    }
+
+    /**
+     * Quebra o valor do .env por virgula e normaliza cada chave (trim + lowercase),
+     * descartando entradas vazias.
+     *
+     * @param string|null $fromEnv
+     * @return array
+     */
+    private static function parseSensitiveKeysFromEnv(?string $fromEnv): array
+    {
+        if ($fromEnv === null) {
+            return [];
+        }
+
+        $keys = [];
+        foreach (explode(',', $fromEnv) as $key) {
+            $key = strtolower(trim($key));
+            if ($key !== '') {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @return string|null
+     */
+    private static function getSensitiveKeysFromEnv(): ?string
+    {
+        if (function_exists('env')) {
+            $value = env(self::SENSITIVE_KEYS_ENV);
+        } else {
+            $value = getenv(self::SENSITIVE_KEYS_ENV);
+            $value = $value === false ? null : $value;
+        }
+
+        return is_string($value) ? $value : null;
     }
 
     /**
