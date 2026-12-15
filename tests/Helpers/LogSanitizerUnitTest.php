@@ -333,6 +333,33 @@ class LogSanitizerUnitTest extends TestCase
         $this->assertSame('bi-importacao', $sanitized['product']);
     }
 
+    public function testSanitizeParsedInputShouldRedactConfiguredKeyNormalizedByParseStr(): void
+    {
+        $this->setEnv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS', 'client.secret');
+
+        // $request->all() ja recebe client.secret normalizado pelo PHP como client_secret.
+        $sanitized = LogSanitizer::sanitizeParsedInput([
+            'client_secret' => 'secret-value',
+            'nested' => ['client_secret' => 'nested-secret-value'],
+            'product' => 'bi-importacao',
+        ]);
+
+        $this->assertSame([
+            'client_secret' => LogSanitizer::REDACTED,
+            'nested' => ['client_secret' => LogSanitizer::REDACTED],
+            'product' => 'bi-importacao',
+        ], $sanitized);
+    }
+
+    public function testShouldRedactPrivateAndProtectedPropertiesFromArrayCast(): void
+    {
+        $sanitized = LogSanitizer::sanitize((array) new FakeObjectWithHiddenCredentials());
+
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized["\0" . FakeObjectWithHiddenCredentials::class . "\0api_key"]);
+        $this->assertSame(LogSanitizer::REDACTED, $sanitized["\0*\0token"]);
+        $this->assertSame('CONTAINER', $sanitized['type']);
+    }
+
     private function setEnv(string $key, string $value): void
     {
         putenv("{$key}={$value}");
@@ -345,4 +372,25 @@ class LogSanitizerUnitTest extends TestCase
         putenv($key);
         unset($_ENV[$key], $_SERVER[$key]);
     }
+}
+
+/**
+ * Class FakeObjectWithHiddenCredentials
+ */
+class FakeObjectWithHiddenCredentials
+{
+    /**
+     * @var string
+     */
+    public $type = 'CONTAINER';
+
+    /**
+     * @var string
+     */
+    protected $token = 'secret-protected-token';
+
+    /**
+     * @var string
+     */
+    private $api_key = 'secret-private-api-key';
 }
