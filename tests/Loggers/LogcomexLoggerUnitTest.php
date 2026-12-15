@@ -5,7 +5,9 @@ namespace Tests\Loggers;
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Logcomex\PhpUtils\Exceptions\ApiException;
 use Logcomex\PhpUtils\Facades\Logger;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 use Logcomex\PhpUtils\Loggers\LogcomexLogger;
 use Logcomex\PhpUtils\Exceptions\BadImplementationException;
 use Tests\TestCase;
@@ -378,5 +380,117 @@ class LogcomexLoggerUnitTest extends TestCase
         Logger::channel('test')->severe('test', ['opa']);
 
         $this->assertLogContent('[[SEVERE]]');
+    }
+
+    /**
+     * @return void
+     */
+    public function testTreatContextShouldRedactSensitiveKeys(): void
+    {
+        $response = LogcomexLogger::treatContext([
+            'payload' => [
+                'api_key' => 'secret-api-key',
+                'type' => 'CONTAINER',
+            ],
+            'headers' => (object) [
+                'x-api-key' => 'secret-x-api-key',
+                'accept' => 'application/json',
+            ],
+        ]);
+
+        $this->assertSame([
+            'payload' => [
+                'api_key' => LogSanitizer::REDACTED,
+                'type' => 'CONTAINER',
+            ],
+            'headers' => [
+                'x-api-key' => LogSanitizer::REDACTED,
+                'accept' => 'application/json',
+            ],
+        ], $response);
+    }
+
+    /**
+     * @return void
+     */
+    public function testTreatContextShouldRedactSensitiveKeysFromArrayable(): void
+    {
+        $fakeDto = new FakeDtoWithArrayable();
+        $fakeDto->test = ['api_key' => 'secret-api-key', 'type' => 'CONTAINER'];
+
+        $response = LogcomexLogger::treatContext($fakeDto);
+
+        $this->assertSame(LogSanitizer::REDACTED, $response['test']['api_key']);
+        $this->assertSame('CONTAINER', $response['test']['type']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testTreatContextShouldPreserveExceptionErrorToken(): void
+    {
+        $exception = new ApiException('PHU-TEST-001', 'testMessage');
+
+        $response = LogcomexLogger::treatContext(['payload' => ['api_key' => 'secret-api-key']], $exception);
+
+        $this->assertSame('PHU-TEST-001', $response['token']);
+        $this->assertSame(LogSanitizer::REDACTED, $response['payload']['api_key']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testTreatContextShouldRedactTokenWithoutException(): void
+    {
+        $response = LogcomexLogger::treatContext(['token' => 'secret-token']);
+
+        $this->assertSame(LogSanitizer::REDACTED, $response['token']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testShouldNotLeakSensitiveDataInAnyLogLevel(): void
+    {
+        $context = [
+            'payload' => [
+                'api_key' => 'secret-api-key',
+                'type' => 'CONTAINER',
+            ],
+            'headers' => [
+                'x-api-key' => 'secret-x-api-key',
+            ],
+        ];
+
+        Logger::info('CR-ORQ-001', $context);
+        Logger::error('CR-ORQ-001', $context);
+        Logger::debug('CR-ORQ-001', $context);
+        Logger::severe('CR-ORQ-001', $context);
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+        foreach (['[[INFO]]', '[[ERROR]]', '[[DEBUG]]', '[[SEVERE]]'] as $level) {
+            $this->assertStringContainsString("{$level} | ", $logContent);
+        }
+        $this->assertSame(4, substr_count($logContent, '(CR-ORQ-001)'));
+        $this->assertSame(8, substr_count($logContent, LogSanitizer::REDACTED));
+        $this->assertSame(4, substr_count($logContent, 'CONTAINER'));
+        $this->assertStringNotContainsString('secret-api-key', $logContent);
+        $this->assertStringNotContainsString('secret-x-api-key', $logContent);
+    }
+
+    /**
+     * @return void
+     */
+    public function testSevereWithExceptionShouldNotLeakSensitiveData(): void
+    {
+        $exception = new ApiException('PHU-TEST-001', 'testMessage', 422);
+
+        Logger::severe('CR-ORQ-001', ['payload' => ['api_key' => 'secret-api-key']], $exception);
+
+        $this->assertLogContent('[[SEVERE]]');
+        $this->assertLogContent('"token":"PHU-TEST-001"');
+        $this->assertLogContent('"api_key":"' . LogSanitizer::REDACTED . '"');
+        $this->assertStringNotContainsString('secret-api-key', file_get_contents(storage_path('logs/lumen.log')));
     }
 }
