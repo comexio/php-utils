@@ -28,4 +28,28 @@ class ExceptionHelper
             'code' => $exception->getCode(),
         ];
     }
+
+    /**
+     * Restaura o codigo de erro (chave "token", ex.: PHU007) exportado pela exception apos o LogSanitizer,
+     * pois ele nao e uma credencial. So restaura quando o valor e o proprio getToken() da exception.
+     *
+     * @param array $sanitized
+     * @param array $original
+     * @param Throwable|null $exception
+     * @return array
+     */
+    public static function preserveErrorToken(array $sanitized, array $original, ?Throwable $exception = null): array
+    {
+        if (is_null($exception)
+            || !method_exists($exception, 'getToken')
+            || !array_key_exists('token', $original)
+            || $original['token'] !== $exception->getToken()
+        ) {
+            return $sanitized;
+        }
+
+        $sanitized['token'] = $original['token'];
+
+        return $sanitized;
+    }
 }

@@ -212,6 +212,7 @@ LogSanitizer::sanitize([
 ### LogcomexLogger
 
 > Using this class you can easily provide a log template, that is very important to integrate with Datadog.
+> The context of every level (`info`, `error`, `debug` and `severe`) is sanitized by `LogSanitizer`, so sensitive keys (e.g. `api_key`, `x-api-key`, `token`) are redacted before being written, including inside DTOs and nested payloads. The error code exported by the package exceptions (`token`, e.g. `PHU007`) is kept, since it is not a credential.
 ``` php
 // bootstrap/app.php
 
@@ -293,6 +294,7 @@ $app->middleware([
 
 > It is a class that registers the response time of each request in your api.
 > You can choose what request will be measured through calling the middleware by route.
+> The `endpoint` and `payload` sent to `ResponseTimeLog` are sanitized by `LogSanitizer` (query string and payload sensitive keys are redacted). The original request data is not modified.
 
 First of all, you have to define the framework start time globally before requiring anything in your bootstrap:
 
