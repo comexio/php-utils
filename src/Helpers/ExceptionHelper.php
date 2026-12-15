@@ -41,7 +41,7 @@ class ExceptionHelper
     public static function preserveErrorToken(array $sanitized, array $original, ?Throwable $exception = null): array
     {
         if (is_null($exception)
-            || !method_exists($exception, 'getToken')
+            || !is_callable([$exception, 'getToken'])
             || !array_key_exists('token', $original)
             || $original['token'] !== $exception->getToken()
         ) {

@@ -490,4 +490,39 @@ class LogcomexLoggerUnitTest extends TestCase
         $this->assertLogContent('"api_key":"' . LogSanitizer::REDACTED . '"');
         $this->assertStringNotContainsString('secret-api-key', file_get_contents(storage_path('logs/lumen.log')));
     }
+
+    /**
+     * @return void
+     */
+    public function testTreatContextShouldRedactPrivateAndProtectedProperties(): void
+    {
+        Logger::severe('CR-ORQ-001', new FakeDtoWithHiddenCredentials());
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+        $this->assertStringContainsString('CONTAINER', $logContent);
+        $this->assertStringNotContainsString('secret-private-api-key', $logContent);
+        $this->assertStringNotContainsString('secret-protected-token', $logContent);
+    }
+}
+
+/**
+ * Class FakeDtoWithHiddenCredentials
+ */
+class FakeDtoWithHiddenCredentials
+{
+    /**
+     * @var string
+     */
+    public $type = 'CONTAINER';
+
+    /**
+     * @var string
+     */
+    protected $token = 'secret-protected-token';
+
+    /**
+     * @var string
+     */
+    private $api_key = 'secret-private-api-key';
 }

@@ -103,6 +103,36 @@ class ResponseTimeLogMiddlewareUnitTest extends TestCase
         $this->assertSame('secret-api-key', $request->input('api_key'));
         $this->assertSame('secret-query', $request->query->get('api_key'));
     }
+
+    public function testShouldRedactConfiguredKeyNormalizedInResponseTimeLogPayload(): void
+    {
+        if (!defined('GLOBAL_FRAMEWORK_START')) {
+            define('GLOBAL_FRAMEWORK_START', microtime(true));
+        }
+
+        putenv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS=client.secret');
+        $_ENV['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'] = 'client.secret';
+        $_SERVER['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'] = 'client.secret';
+
+        try {
+            $request = Request::create('/response-time-log-middleware?client.secret=secret-value&product=bi-importacao');
+
+            $middleware = new ResponseTimeLogMiddleware();
+            $middleware->handle($request, function () {
+                return response()->json(['status' => 'ok']);
+            });
+
+            $savedDto = ResponseTimeLogFake::$lastSaved;
+
+            $this->assertSame(LogSanitizer::REDACTED, $savedDto->payload['client_secret']);
+            $this->assertSame('bi-importacao', $savedDto->payload['product']);
+            $this->assertStringNotContainsString('secret-value', $savedDto->endpoint);
+            $this->assertSame('secret-value', $request->input('client_secret'));
+        } finally {
+            putenv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+            unset($_ENV['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'], $_SERVER['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS']);
+        }
+    }
 }
 
 /**
