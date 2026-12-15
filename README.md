@@ -195,6 +195,8 @@ $allProducts = ProductEnum::all();
 > Besides the built-in keys, you can add application-specific sensitive keys through the env variable below (comma separated).
 > They are merged with the built-in list, so the default behaviour is preserved.
 > Keys containing `.` or spaces are also matched in encoded query/body strings and URL query strings, where PHP's `parse_str` normalizes them to `_` (e.g. a key configured as `client.secret` redacts `client_secret`).
+> For input already parsed by PHP (e.g. `$request->all()`), use `LogSanitizer::sanitizeParsedInput()`, which applies the same normalized matching. `RequestLogMiddleware` and `ResponseTimeLogMiddleware` already do it.
+> Private and protected properties of objects cast to array are also matched by their property name.
 
 | Env Variable | Type | Description |
 | ---------- | -------------- | ----------- |

@@ -88,4 +88,43 @@ class ExceptionHelperUnitTest extends TestCase
         $this->assertSame($sanitized, $this->helper::preserveErrorToken($sanitized, $original));
         $this->assertSame($sanitized, $this->helper::preserveErrorToken($sanitized, $original, new \Exception('Teste')));
     }
+
+    /**
+     * @return void
+     */
+    public function testPreserveErrorTokenShouldKeepRedactedWhenGetTokenIsNotPublic(): void
+    {
+        $exception = new FakeExceptionWithProtectedGetToken('Teste');
+        $original = $this->helper::exportExceptionToArray($exception);
+        $sanitized = LogSanitizer::sanitize($original);
+
+        $response = $this->helper::preserveErrorToken($sanitized, $original, $exception);
+
+        $this->assertSame(LogSanitizer::REDACTED, $response['token']);
+    }
+}
+
+/**
+ * Class FakeExceptionWithProtectedGetToken
+ */
+class FakeExceptionWithProtectedGetToken extends \Exception
+{
+    /**
+     * @return array
+     */
+    public function toArray(): array
+    {
+        return [
+            'message' => $this->getMessage(),
+            'token' => $this->getToken(),
+        ];
+    }
+
+    /**
+     * @return string
+     */
+    protected function getToken(): string
+    {
+        return 'PHU-TEST-001';
+    }
 }
