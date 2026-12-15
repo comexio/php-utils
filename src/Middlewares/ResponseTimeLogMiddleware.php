@@ -56,7 +56,7 @@ class ResponseTimeLogMiddleware
                 'api' => $apiName,
                 'endpoint' => LogSanitizer::sanitizeUrl($request->fullUrl()),
                 'response_time' => $responseTime,
-                'payload' => LogSanitizer::sanitize($request->all()),
+                'payload' => LogSanitizer::sanitizeParsedInput($request->all()),
                 'created_at' => Carbon::now()->format('Y-m-d\TH:i:s.u\Z'),
             ]);
             $response->headers->set('Response-Time-Log', $responseTime);
