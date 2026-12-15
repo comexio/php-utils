@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Logcomex\PhpUtils\Dto\ResponseTimePayloadDto;
 use Logcomex\PhpUtils\Enumerators\ErrorEnum;
 use Logcomex\PhpUtils\Exceptions\BadImplementationException;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 
 /**
  * Class ResponseTimeLogMiddleware
@@ -53,9 +54,9 @@ class ResponseTimeLogMiddleware
             $responseTimeLogDto = new ResponseTimePayloadDto();
             $responseTimeLogDto->attachValues([
                 'api' => $apiName,
-                'endpoint' => $request->fullUrl(),
+                'endpoint' => LogSanitizer::sanitizeUrl($request->fullUrl()),
                 'response_time' => $responseTime,
-                'payload' => $request->all(),
+                'payload' => LogSanitizer::sanitizeParsedInput($request->all()),
                 'created_at' => Carbon::now()->format('Y-m-d\TH:i:s.u\Z'),
             ]);
             $response->headers->set('Response-Time-Log', $responseTime);
