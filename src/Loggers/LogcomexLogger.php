@@ -5,6 +5,7 @@ namespace Logcomex\PhpUtils\Loggers;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Log;
 use Logcomex\PhpUtils\Helpers\ExceptionHelper;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 use Logcomex\PhpUtils\Singletons\TracerSingleton;
 use Throwable;
 
@@ -41,7 +42,7 @@ class LogcomexLogger
             }
         });
 
-        return $context;
+        return ExceptionHelper::preserveErrorToken(LogSanitizer::sanitize($context), $context, $exception);
     }
 
     /**

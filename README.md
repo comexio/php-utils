@@ -195,6 +195,8 @@ $allProducts = ProductEnum::all();
 > Besides the built-in keys, you can add application-specific sensitive keys through the env variable below (comma separated).
 > They are merged with the built-in list, so the default behaviour is preserved.
 > Keys containing `.` or spaces are also matched in encoded query/body strings and URL query strings, where PHP's `parse_str` normalizes them to `_` (e.g. a key configured as `client.secret` redacts `client_secret`).
+> For input already parsed by PHP (e.g. `$request->all()`), use `LogSanitizer::sanitizeParsedInput()`, which applies the same normalized matching. `RequestLogMiddleware` and `ResponseTimeLogMiddleware` already do it.
+> Private and protected properties of objects cast to array are also matched by their property name.
 
 | Env Variable | Type | Description |
 | ---------- | -------------- | ----------- |
@@ -217,6 +219,7 @@ LogSanitizer::sanitize([
 ### LogcomexLogger
 
 > Using this class you can easily provide a log template, that is very important to integrate with Datadog.
+> The context of every level (`info`, `error`, `debug` and `severe`) is sanitized by `LogSanitizer`, so sensitive keys (e.g. `api_key`, `x-api-key`, `token`) are redacted before being written, including inside DTOs and nested payloads. The error code exported by the package exceptions (`token`, e.g. `PHU007`) is kept, since it is not a credential.
 ``` php
 // bootstrap/app.php
 
@@ -298,6 +301,7 @@ $app->middleware([
 
 > It is a class that registers the response time of each request in your api.
 > You can choose what request will be measured through calling the middleware by route.
+> The `endpoint` and `payload` sent to `ResponseTimeLog` are sanitized by `LogSanitizer` (query string and payload sensitive keys are redacted). The original request data is not modified.
 
 First of all, you have to define the framework start time globally before requiring anything in your bootstrap:
 
