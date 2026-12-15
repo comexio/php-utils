@@ -7,6 +7,7 @@ use Logcomex\PhpUtils\Exceptions\BadImplementationException;
 use Logcomex\PhpUtils\Exceptions\SecurityException;
 use Logcomex\PhpUtils\Exceptions\UnavailableServiceException;
 use Logcomex\PhpUtils\Handlers\ExceptionHandler;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 use Logcomex\PhpUtils\Exceptions\ApiException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -271,5 +272,54 @@ class ExceptionHandlerUnitTest extends TestCase
             $response->getContent()
         );
         $this->assertEquals(500, $response->getStatusCode());
+    }
+
+    /**
+     * @return void
+     */
+    public function testReportShouldNotLeakSensitiveData(): void
+    {
+        $exception = new FakeArrayableException('Teste');
+
+        $this->handler->report($exception);
+
+        $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+        $this->assertStringContainsString('[[REQUEST_ERROR]]', $logContent);
+        $this->assertStringContainsString('"api_key":"' . LogSanitizer::REDACTED . '"', $logContent);
+        $this->assertStringContainsString('CONTAINER', $logContent);
+        $this->assertStringNotContainsString('secret-api-key', $logContent);
+    }
+
+    /**
+     * @return void
+     */
+    public function testReportShouldPreserveExceptionErrorToken(): void
+    {
+        $exception = new ApiException('PHU-TEST-001', 'Teste');
+
+        $this->handler->report($exception);
+
+        $this->assertLogContent('"token":"PHU-TEST-001"');
+    }
+}
+
+/**
+ * Class FakeArrayableException
+ */
+class FakeArrayableException extends Exception
+{
+    /**
+     * @return array
+     */
+    public function toArray(): array
+    {
+        return [
+            'message' => $this->getMessage(),
+            'payload' => [
+                'api_key' => 'secret-api-key',
+                'type' => 'CONTAINER',
+            ],
+        ];
     }
 }
