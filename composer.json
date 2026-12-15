@@ -28,6 +28,13 @@
         "sort-packages": true,
         "optimize-autoloader": true
     },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Logcomex\\PhpUtils\\Providers\\CloudflareProxiesProvider"
+            ]
+        }
+    },
     "minimum-stability": "dev",
     "prefer-stable": true
 }
