@@ -275,4 +275,33 @@ class RequestLogMiddlewareUnitTest extends TestCase
         $logContent = file_get_contents(storage_path('logs/lumen.log'));
         $this->assertStringNotContainsString('[[CLOUDFLARE_PROXIES]]', $logContent);
     }
+
+    /**
+     * @return void
+     */
+    public function testShouldRedactConfiguredKeyNormalizedInRequestLogPayload(): void
+    {
+        putenv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS=client.secret');
+        $_ENV['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'] = 'client.secret';
+        $_SERVER['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'] = 'client.secret';
+
+        try {
+            $request = Request::create('/request-log-middleware?client.secret=secret-value&product=bi-importacao');
+
+            $middleware = new RequestLogMiddleware();
+            $middleware->handle($request, function () {
+                return response()->json(['status' => 'ok']);
+            });
+
+            $logContent = file_get_contents(storage_path('logs/lumen.log'));
+
+            $this->assertStringContainsString('[[REQUEST_INFO]]', $logContent);
+            $this->assertStringContainsString('bi-importacao', $logContent);
+            $this->assertStringNotContainsString('secret-value', $logContent);
+            $this->assertSame('secret-value', $request->input('client_secret'));
+        } finally {
+            putenv('PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS');
+            unset($_ENV['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS'], $_SERVER['PHP_UTILS_LOG_SANITIZER_SENSITIVE_KEYS']);
+        }
+    }
 }

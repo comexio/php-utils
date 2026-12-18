@@ -90,6 +90,18 @@ class LogSanitizer
     }
 
     /**
+     * Sanitiza dados de entrada ja parseados pelo PHP (ex.: $request->all()), nos quais o
+     * parse_str() converteu pontos e espacos dos nomes em underscore (client.secret -> client_secret).
+     *
+     * @param mixed $data
+     * @return mixed
+     */
+    public static function sanitizeParsedInput($data)
+    {
+        return self::sanitizeValue($data, true);
+    }
+
+    /**
      * @param mixed $data
      * @param bool $encodedContext
      * @return mixed
@@ -284,7 +296,7 @@ class LogSanitizer
      */
     private static function isSensitiveKey($key, bool $encodedContext = false): bool
     {
-        $normalized = strtolower((string) $key);
+        $normalized = self::stripPropertyVisibilityPrefix(strtolower((string) $key));
 
         if (in_array($normalized, self::getSensitiveKeys(), true)) {
             return true;
@@ -296,6 +308,22 @@ class LogSanitizer
         }
 
         return $encodedContext && in_array($normalized, self::getEncodedSensitiveKeys(), true);
+    }
+
+    /**
+     * Remove o prefixo que o cast (array) de um objeto adiciona as propriedades
+     * privadas ("\0Classe\0prop") e protegidas ("\0*\0prop").
+     *
+     * @param string $key
+     * @return string
+     */
+    private static function stripPropertyVisibilityPrefix(string $key): string
+    {
+        if ($key === '' || $key[0] !== "\0") {
+            return $key;
+        }
+
+        return (string) substr($key, strrpos($key, "\0") + 1);
     }
 
     /**

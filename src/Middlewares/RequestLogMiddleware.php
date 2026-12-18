@@ -81,7 +81,7 @@ class RequestLogMiddleware
         }
 
         if ($this->getSetting('enable-request-payload', true)) {
-            $requestLog->setRequestPayload(LogSanitizer::sanitize($request->all()));
+            $requestLog->setRequestPayload(LogSanitizer::sanitizeParsedInput($request->all()));
         }
 
         $response = $next($request);

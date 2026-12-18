@@ -15,6 +15,8 @@ use Logcomex\PhpUtils\Exceptions\ApiException;
 use Logcomex\PhpUtils\Exceptions\BadImplementationException;
 use Logcomex\PhpUtils\Exceptions\SecurityException;
 use Logcomex\PhpUtils\Exceptions\UnavailableServiceException;
+use Logcomex\PhpUtils\Helpers\ExceptionHelper;
+use Logcomex\PhpUtils\Helpers\LogSanitizer;
 use Logcomex\PhpUtils\Singletons\TracerSingleton;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -73,7 +75,13 @@ class ExceptionHandler extends Handler
         $treatedException = self::exportExceptionToArray($e);
         $traceId = TracerSingleton::getTraceValue();
 
-        Log::error("[[REQUEST_ERROR]] | {$traceId} |", $treatedException);
+        $sanitizedException = ExceptionHelper::preserveErrorToken(
+            LogSanitizer::sanitize($treatedException),
+            $treatedException,
+            $e
+        );
+
+        Log::error("[[REQUEST_ERROR]] | {$traceId} |", $sanitizedException);
     }
 
     /**
