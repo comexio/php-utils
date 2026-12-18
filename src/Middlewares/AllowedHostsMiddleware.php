@@ -24,10 +24,10 @@ class AllowedHostsMiddleware
     {
         $allowedHosts = array_filter(explode(';', config('app.allowed-hosts', '')));
 
-        $isAllowedByHostname = $this->checkByHostname($request, $allowedHosts);
-        $isAllowedByIp = $this->checkByIp($request, $allowedHosts);
-
-        $isAllowedHost = empty($allowedHosts) || $isAllowedByHostname || $isAllowedByIp;
+        // Checagem por IP primeiro: o DNS reverso so roda se o IP nao estiver liberado
+        $isAllowedHost = empty($allowedHosts)
+            || $this->checkByIp($request, $allowedHosts)
+            || $this->checkByHostname($request, $allowedHosts);
         if ($isAllowedHost) {
             $response = $next($request);
 
@@ -44,8 +44,22 @@ class AllowedHostsMiddleware
      */
     public function checkByHostname(Request $request, array $allowedHosts): bool
     {
+        $requestOriginIp = $request->getClientIp();
+        if (!$requestOriginIp) {
+            return false;
+        }
+
+        $requestOriginHost = $this->reverseLookup($requestOriginIp);
+
+        // DNS reverso confirmado (FCrDNS): o PTR e controlado pelo dono do IP,
+        // entao o hostname so vale se resolver de volta para o mesmo IP
+        if (!$requestOriginHost
+            || $requestOriginHost === $requestOriginIp
+            || !$this->hostResolvesTo($requestOriginHost, $requestOriginIp)) {
+            return false;
+        }
+
         $requestOriginScheme = $request->getScheme();
-        $requestOriginHost = gethostbyaddr($request->getClientIp());
         $requestOriginFull = "{$requestOriginScheme}://{$requestOriginHost}";
 
         return in_array($requestOriginFull, $allowedHosts);
@@ -61,5 +75,57 @@ class AllowedHostsMiddleware
         $requestOriginFull = $request->getClientIp();
 
         return in_array($requestOriginFull, $allowedHosts);
+    }
+
+    /**
+     * @param string $host
+     * @param string $ip
+     * @return bool
+     */
+    protected function hostResolvesTo(string $host, string $ip): bool
+    {
+        $expected = @inet_pton($ip);
+        if ($expected === false) {
+            return false;
+        }
+
+        foreach ($this->forwardLookup($host, $ip) as $resolvedIp) {
+            if (@inet_pton($resolvedIp) === $expected) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param string $ip
+     * @return string|false
+     */
+    protected function reverseLookup(string $ip)
+    {
+        return @gethostbyaddr($ip);
+    }
+
+    /**
+     * @param string $host
+     * @param string $ip IP de origem, usado para escolher a familia (A ou AAAA)
+     * @return array
+     */
+    protected function forwardLookup(string $host, string $ip): array
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            return gethostbynamel($host) ?: [];
+        }
+
+        $records = @dns_get_record($host, DNS_AAAA) ?: [];
+        $resolved = [];
+        foreach ($records as $record) {
+            if (isset($record['ipv6'])) {
+                $resolved[] = $record['ipv6'];
+            }
+        }
+
+        return $resolved;
     }
 }

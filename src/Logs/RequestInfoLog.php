@@ -39,6 +39,10 @@ class RequestInfoLog implements Arrayable, Jsonable
      * @var string
      */
     private $traceId;
+    /**
+     * @var string|null
+     */
+    private $clientIp;
 
     /**
      * @param mixed $requestHeaders
@@ -118,6 +122,19 @@ class RequestInfoLog implements Arrayable, Jsonable
     }
 
     /**
+     * IP do cliente resolvido pela Request ($request->ip()), considerando os proxies confiaveis.
+     *
+     * @param string|null $clientIp
+     * @return RequestInfoLog
+     */
+    public function setClientIp(?string $clientIp): RequestInfoLog
+    {
+        $this->clientIp = $clientIp;
+
+        return $this;
+    }
+
+    /**
      * @return array
      */
     public function toArray(): array
@@ -128,6 +145,7 @@ class RequestInfoLog implements Arrayable, Jsonable
                 'server' => $this->requestServer,
                 'payload' => $this->requestPayload,
                 'trace-id' => $this->traceId,
+                'client-ip' => $this->clientIp,
             ],
             'response' => [
                 'headers' => $this->responseHeaders,
