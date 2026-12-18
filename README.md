@@ -421,7 +421,7 @@ $router->group(['prefix' => 'public',], function () use ($router) {
 ``` php
 // bootstrap/app.php
 
-$app->register(Logcomex\MicroservicesCore\Providers\LogcomexLoggerProvider::class);
+$app->register(Logcomex\PhpUtils\Providers\LogcomexLoggerProvider::class);
 ```
 
 ## Singletons  
