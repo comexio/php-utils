@@ -258,6 +258,32 @@ class CloudflareProxiesProviderUnitTest extends TestCase
     /**
      * @return void
      */
+    public function testLaravelKeepsExplicitEmptyListDefinedByApp(): void
+    {
+        $this->enable();
+        config(['trustedproxy.proxies' => []]);
+
+        (new CloudflareProxiesProvider($this->makeLaravelLikeContainer()))->boot();
+
+        $this->assertSame([], config('trustedproxy.proxies'));
+    }
+
+    /**
+     * @return void
+     */
+    public function testLaravelFillsWhenAppValueIsEmptyString(): void
+    {
+        $this->enable();
+        config(['trustedproxy.proxies' => '']);
+
+        (new CloudflareProxiesProvider($this->makeLaravelLikeContainer()))->boot();
+
+        $this->assertSame(CloudflareIpRanges::all(), config('trustedproxy.proxies'));
+    }
+
+    /**
+     * @return void
+     */
     public function testLaravelDisabledDoesNotTouchConfig(): void
     {
         (new CloudflareProxiesProvider($this->makeLaravelLikeContainer()))->boot();
