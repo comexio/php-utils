@@ -17,6 +17,11 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * Deve ser o primeiro middleware global. Altera apenas a Request, nao o $_SERVER.
  * Nao pode coexistir com '*' nos proxies confiaveis do app.
  *
+ * Pre-requisito: a aplicacao e todo proxy listado em PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA
+ * devem aceitar trafego somente vindo da Cloudflare. Diferente do X-Forwarded-For, o
+ * CF-Connecting-IP nao carrega a cadeia de hops: quem alcancar um proxy confiavel sem passar
+ * pela Cloudflare consegue definir o IP do cliente.
+ *
  * @package Logcomex\PhpUtils\Middlewares
  */
 class CloudflareConnectingIpMiddleware

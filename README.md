@@ -435,6 +435,7 @@ $app->routeMiddleware([
 > Optional. Use it only if a proxy between Cloudflare and the application overwrites the `X-Forwarded-For` header instead of appending to it.
 > When `CloudflareProxiesProvider` is enabled and the immediate peer is a trusted proxy, it uses the `CF-Connecting-IP` header as the client IP. Only the `Request` object is changed, not `$_SERVER`.
 > It must be the first global middleware, and it must not be combined with `'*'` as trusted proxies in the application.
+> Requirement: the application and every proxy listed in `PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA` must accept traffic only from Cloudflare (e.g. security groups restricted to the Cloudflare ranges, authenticated origin pulls or a tunnel). Unlike `X-Forwarded-For`, `CF-Connecting-IP` does not carry the chain of hops, so anyone who reaches a trusted proxy directly can set the client IP.
 
 ``` php
 // bootstrap/app.php
@@ -461,9 +462,10 @@ $app->register(Logcomex\PhpUtils\Providers\LogcomexLoggerProvider::class);
 
 ### CloudflareProxiesProvider
 
-> It configures the trusted proxies of the application, so that `$request->ip()`, `isSecure()`, `getScheme()` and `getHost()` reflect the real client when the application is behind Cloudflare (and, optionally, a load balancer or tunnel).
+> It configures the trusted proxies of the application, so that `$request->ip()`, `isSecure()` and `getScheme()` reflect the real client when the application is behind Cloudflare (and, optionally, a load balancer or tunnel).
 > The trusted list is made of the official Cloudflare ranges, shipped with the package in `resources/cloudflare-ips.json`, plus the proxies of your environment (`PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA`).
-> The `X-Forwarded-*` headers are trusted only when the immediate peer is in that list; otherwise they are ignored and `$request->ip()` returns the peer itself.
+> Only `X-Forwarded-For` and `X-Forwarded-Proto` are trusted, and only when the immediate peer is in that list; otherwise they are ignored and `$request->ip()` returns the peer itself.
+> `X-Forwarded-Host` and `X-Forwarded-Port` are never trusted: Cloudflare forwards them as sent by the client, so trusting them would let anyone change the host and port seen by the application (URLs, redirects). The original `Host` header is preserved by Cloudflare, and the port follows the scheme.
 
 > It is **disabled by default**: nothing changes until `PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_ENABLED=true`, so each application can enable it per environment.
 
@@ -495,6 +497,20 @@ $app->register(Logcomex\PhpUtils\Providers\CloudflareProxiesProvider::class);
 > The provider fills `config('trustedproxy.proxies')`, which is read by the `TrustProxies` middleware (`fideloper/proxy` or the native one), only when the application does not define its own value. To let the package manage it:
 > - Laravel 10 and older: keep `$proxies` empty in `App\Http\Middleware\TrustProxies`, and keep the middleware registered in the global stack (before `RequestLogMiddleware`, if it is global).
 > - Laravel 11+: do not call `$middleware->trustProxies(at: ...)` in `bootstrap/app.php`.
+>
+> On Laravel the trusted headers come from the application's `TrustProxies` middleware, not from the package. Restrict them to `X-Forwarded-For` and `X-Forwarded-Proto`, for the reason above:
+
+``` php
+use Illuminate\Http\Request;
+
+// Laravel 10 and older: App\Http\Middleware\TrustProxies
+protected $headers = Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO;
+
+// Laravel 11+: bootstrap/app.php (headers only, no "at", so the package list is kept)
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+})
+```
 
 > Notes:
 > - Changing the env variables (including disabling) requires a deploy/restart: run `config:cache` again on Laravel, or restart the PHP workers.
