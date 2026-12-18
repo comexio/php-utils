@@ -36,6 +36,13 @@
             }
         }
     },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Logcomex\\PhpUtils\\Providers\\CloudflareProxiesProvider"
+            ]
+        }
+    },
     "minimum-stability": "dev",
     "prefer-stable": true
 }

@@ -87,6 +87,21 @@ class RequestLogUnitTest extends TestCase
     /**
      * @return void
      */
+    public function testSetClientIp(): void
+    {
+        $requestLog = new RequestInfoLog();
+        $response = $requestLog->setClientIp('203.0.113.10');
+
+        $this->assertInstanceOf(RequestInfoLog::class, $response);
+        $this->assertSame('203.0.113.10', $requestLog->toArray()['request']['client-ip']);
+
+        $requestLog->setClientIp(null);
+        $this->assertNull($requestLog->toArray()['request']['client-ip']);
+    }
+
+    /**
+     * @return void
+     */
     public function testToArray(): void
     {
         $requestLog = new RequestInfoLog();
@@ -94,7 +109,7 @@ class RequestLogUnitTest extends TestCase
 
         $this->assertIsArray($response);
         $this->assertEquals(
-            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null},"response":{"headers":null,"content":null,"execution-time":null}}',
+            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null,"client-ip":null},"response":{"headers":null,"content":null,"execution-time":null}}',
             json_encode($response)
         );
     }
@@ -109,7 +124,7 @@ class RequestLogUnitTest extends TestCase
 
         $this->assertIsString($response);
         $this->assertEquals(
-            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null},"response":{"headers":null,"content":null,"execution-time":null}}',
+            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null,"client-ip":null},"response":{"headers":null,"content":null,"execution-time":null}}',
             $response
         );
     }
@@ -124,7 +139,7 @@ class RequestLogUnitTest extends TestCase
 
         $this->assertIsString($response);
         $this->assertEquals(
-            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null},"response":{"headers":null,"content":null,"execution-time":null}}',
+            '{"request":{"headers":null,"server":null,"payload":null,"trace-id":null,"client-ip":null},"response":{"headers":null,"content":null,"execution-time":null}}',
             $response
         );
     }
