@@ -10,7 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
  * Class CloudflareProxiesProvider
  *
  * Configura os proxies confiaveis (Cloudflare + proxies do ambiente) para que
- * $request->ip(), isSecure(), getHost() etc. reflitam o cliente real.
+ * $request->ip(), isSecure() e getScheme() reflitam o cliente real.
+ * X-Forwarded-Host/Port nao sao confiados (ver TrustedProxyResolver::TRUSTED_HEADERS).
  *
  * - Lumen: chama Request::setTrustedProxies() no boot (nao ha middleware TrustProxies).
  * - Laravel: preenche config('trustedproxy.proxies'), lida pelo middleware TrustProxies
