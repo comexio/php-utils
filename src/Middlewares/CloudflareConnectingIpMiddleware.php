@@ -14,8 +14,10 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * esta na lista de proxies confiaveis. Indicado apenas se algum proxy intermediario
  * sobrescrever o X-Forwarded-For em vez de acrescentar.
  *
- * Deve ser o primeiro middleware global. Altera apenas a Request, nao o $_SERVER.
- * Nao pode coexistir com '*' nos proxies confiaveis do app.
+ * Deve ser o primeiro middleware global. Substitui o header X-Forwarded-For da Request pelo
+ * CF-Connecting-IP e mantem o REMOTE_ADDR (peer confiavel), para que o X-Forwarded-Proto
+ * continue valendo em isSecure()/getScheme(). Nao altera o $_SERVER.
+ * Nao pode coexistir com '*' nos proxies confiaveis do app (qualquer peer definiria o IP).
  *
  * Pre-requisito: a aplicacao e todo proxy listado em PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA
  * devem aceitar trafego somente vindo da Cloudflare. Diferente do X-Forwarded-For, o
@@ -42,7 +44,9 @@ class CloudflareConnectingIpMiddleware
             && $cloudflareIp
             && filter_var($cloudflareIp, FILTER_VALIDATE_IP) !== false
             && IpUtils::checkIp($peer, $trustedProxies)) {
-            $request->server->set('REMOTE_ADDR', $cloudflareIp);
+            // Nao sobrescrever o REMOTE_ADDR: o peer deixaria de ser confiavel e o
+            // X-Forwarded-Proto seria ignorado (https detectado como http)
+            $request->headers->set('X-Forwarded-For', $cloudflareIp);
         }
 
         return $next($request);

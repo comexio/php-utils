@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * - Lumen: chama Request::setTrustedProxies() no boot (nao ha middleware TrustProxies).
  * - Laravel: preenche config('trustedproxy.proxies'), lida pelo middleware TrustProxies
- *   (fideloper/proxy ou nativo), apenas se o app nao definiu valor proprio.
+ *   (fideloper/proxy ou nativo), apenas se o app nao definiu valor proprio (null ou '').
+ *   Um [] explicito do app ("nenhum proxy confiavel") e preservado.
  *
  * Inativo enquanto PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_ENABLED nao for true.
  *
@@ -54,7 +55,8 @@ class CloudflareProxiesProvider extends ServiceProvider
         // No Laravel o middleware TrustProxies reseta os proxies a cada requisicao,
         // entao a lista precisa chegar pelo config que ele le. O valor do app prevalece.
         $config = $this->app['config'];
-        if (empty($config->get('trustedproxy.proxies'))) {
+        $appProxies = $config->get('trustedproxy.proxies');
+        if ($appProxies === null || $appProxies === '') {
             $config->set('trustedproxy.proxies', $proxies);
         }
     }
