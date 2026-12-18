@@ -13,6 +13,7 @@ $app = new Laravel\Lumen\Application(
 );
 
 $app->register(Logcomex\PhpUtils\Providers\LogcomexLoggerProvider::class);
+$app->register(Logcomex\PhpUtils\Providers\CloudflareProxiesProvider::class);
 
 $app->withFacades(true, [
     Logcomex\PhpUtils\Facades\Logger::class => 'Logger',
