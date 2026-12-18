@@ -74,7 +74,7 @@ class CloudflareIpRangesUnitTest extends TestCase
     /**
      * @return array
      */
-    public function invalidContentProvider(): array
+    public static function invalidContentProvider(): array
     {
         return [
             'invalid json' => ['{invalid'],

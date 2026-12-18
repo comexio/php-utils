@@ -48,7 +48,7 @@ class TrustedProxyResolverUnitTest extends TestCase
     /**
      * @return array
      */
-    public function ignoredOverrideProvider(): array
+    public static function ignoredOverrideProvider(): array
     {
         return [
             'empty' => [''],

@@ -13,7 +13,7 @@ class CidrUnitTest extends TestCase
     /**
      * @return array
      */
-    public function validItemsProvider(): array
+    public static function validItemsProvider(): array
     {
         return [
             'ipv4' => ['10.0.0.1', 4, null],
@@ -40,7 +40,7 @@ class CidrUnitTest extends TestCase
     /**
      * @return array
      */
-    public function invalidItemsProvider(): array
+    public static function invalidItemsProvider(): array
     {
         return [
             'empty' => [''],
