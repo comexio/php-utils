@@ -257,6 +257,8 @@ $app->routeMiddleware([
 > You can choose what you gonna print in the log, such as: request-header, request-server, request-payload,
 > response-header, response-content, response-time, and trace-id.
 > All logged data is sanitized by `LogSanitizer`, so sensitive values are redacted before being written (e.g. `authorization`/`HTTP_AUTHORIZATION`, `x-api-key`/`HTTP_X_API_KEY`, `QUERY_STRING`, and payload keys such as `token`, `senha`, `certificate_password` and `cert_key`). The original request data is not modified.
+> The log always includes `request.client-ip`, the client IP resolved by the request (`$request->ip()`). Behind trusted proxies (see [CloudflareProxiesProvider](#cloudflareproxiesprovider)) it is the real client IP, while `REMOTE_ADDR` keeps the immediate peer.
+> When `CloudflareProxiesProvider` is enabled, the `HTTP_CF_RAY`, `HTTP_CF_IPCOUNTRY` and `HTTP_CF_CONNECTING_IP` server keys are also logged (even if they are not in `REQUEST_LOGGER_ALLOWED_DATA_REQUEST_SERVER`), and a warning is logged when a request with a `CF-Ray` header comes from a peer outside the trusted proxies list.
 > <br><br> The .env configuration:
 
 | Env Variable | Type		  | Description |
@@ -404,6 +406,39 @@ $router->group(['prefix' => 'public',], function () use ($router) {
 });
 ```
 
+#### AllowedHostsMiddleware
+
+> It is a class that allows only the hosts listed in the `allowed-hosts` key of `config/app.php` (separated by `;`). An empty list allows every request.
+> Each entry can be an IP (compared with `$request->getClientIp()`) or `scheme://hostname`. The hostname is obtained by reverse DNS and is accepted only if it resolves back to the same IP (forward-confirmed reverse DNS), so a PTR record alone is not enough.
+> The IP check runs first; the reverse DNS lookup only happens when the IP is not in the list.
+> Behind trusted proxies (see [CloudflareProxiesProvider](#cloudflareproxiesprovider)) the IP is the real client IP and the scheme follows `X-Forwarded-Proto`, so requests through the proxy usually arrive as `https`: list the `https://` variant of the hostnames as well.
+
+``` php
+// config/app.php
+return [
+    'allowed-hosts' => env('ALLOWED_HOSTS', ''), // e.g. "192.0.2.10;https://partner.example.com"
+];
+
+// bootstrap/app.php
+$app->routeMiddleware([
+    'allowed-hosts' => Logcomex\PhpUtils\Middlewares\AllowedHostsMiddleware::class,
+]);
+```
+
+#### CloudflareConnectingIpMiddleware
+
+> Optional. Use it only if a proxy between Cloudflare and the application overwrites the `X-Forwarded-For` header instead of appending to it.
+> When `CloudflareProxiesProvider` is enabled and the immediate peer is a trusted proxy, it uses the `CF-Connecting-IP` header as the client IP. Only the `Request` object is changed, not `$_SERVER`.
+> It must be the first global middleware, and it must not be combined with `'*'` as trusted proxies in the application.
+
+``` php
+// bootstrap/app.php
+$app->middleware([
+    Logcomex\PhpUtils\Middlewares\CloudflareConnectingIpMiddleware::class, // first one
+    // ...
+]);
+```
+
 ## Providers
 
 > The idea of this package is provide some providers.
@@ -418,6 +453,48 @@ $router->group(['prefix' => 'public',], function () use ($router) {
 
 $app->register(Logcomex\PhpUtils\Providers\LogcomexLoggerProvider::class);
 ```
+
+### CloudflareProxiesProvider
+
+> It configures the trusted proxies of the application, so that `$request->ip()`, `isSecure()`, `getScheme()` and `getHost()` reflect the real client when the application is behind Cloudflare (and, optionally, a load balancer or tunnel).
+> The trusted list is made of the official Cloudflare ranges, shipped with the package in `resources/cloudflare-ips.json`, plus the proxies of your environment (`PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA`).
+> The `X-Forwarded-*` headers are trusted only when the immediate peer is in that list; otherwise they are ignored and `$request->ip()` returns the peer itself.
+
+> It is **disabled by default**: nothing changes until `PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_ENABLED=true`, so each application can enable it per environment.
+
+| Env Variable | Type | Description |
+| ---------- | -------------- | ----------- |
+| PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_ENABLED | boolean | Enables the trusted proxies configuration (default `false`) |
+| PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA | string | IPs/CIDRs of the proxies between Cloudflare and the application (e.g. load balancer subnets or tunnel), separated by `;` or `,`. Added to the list |
+| PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_OVERRIDE | string | Emergency only. If filled, replaces the packaged Cloudflare ranges. Ignored if empty or invalid |
+
+> Validation rules:
+> - `*`, `**`, `0.0.0.0/0`, `::/0` and invalid items are always discarded.
+> - `PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_OVERRIDE` items broader than `/12` (IPv4) or `/28` (IPv6) are discarded.
+> - Only list in `PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA` the hops between Cloudflare and the application. Never the whole private network: any host inside a trusted range can set the client IP through `X-Forwarded-For`.
+> - Trusting Cloudflare ranges assumes that the origin only accepts traffic coming from your own Cloudflare zone (e.g. authenticated origin pulls or a tunnel).
+
+``` dotenv
+PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_ENABLED=true
+PHP_UTILS_CLOUDFLARE_TRUSTED_PROXIES_EXTRA=192.0.2.0/24;198.51.100.0/24
+```
+
+**Lumen** (no package auto-discovery):
+
+``` php
+// bootstrap/app.php
+$app->register(Logcomex\PhpUtils\Providers\CloudflareProxiesProvider::class);
+```
+
+**Laravel**: the provider is registered by package auto-discovery, and the package config (`cloudflareProxies`) is merged automatically, so only the env variables are needed.
+> The provider fills `config('trustedproxy.proxies')`, which is read by the `TrustProxies` middleware (`fideloper/proxy` or the native one), only when the application does not define its own value. To let the package manage it:
+> - Laravel 10 and older: keep `$proxies` empty in `App\Http\Middleware\TrustProxies`, and keep the middleware registered in the global stack (before `RequestLogMiddleware`, if it is global).
+> - Laravel 11+: do not call `$middleware->trustProxies(at: ...)` in `bootstrap/app.php`.
+
+> Notes:
+> - Changing the env variables (including disabling) requires a deploy/restart: run `config:cache` again on Laravel, or restart the PHP workers.
+> - `$_SERVER['REMOTE_ADDR']` is not changed: read the client IP with `$request->ip()`, never from `$_SERVER` or raw headers (`X-Forwarded-For`, `Client-IP`).
+> - `TrustedProxyResolver::usingOverride(config('cloudflareProxies.override'))` tells whether the override is in use. Expose it only in internal checks, never in a public endpoint.
 
 ## Singletons  
 
