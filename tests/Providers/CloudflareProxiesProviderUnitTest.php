@@ -117,6 +117,28 @@ class CloudflareProxiesProviderUnitTest extends TestCase
     /**
      * @return void
      */
+    public function testLumenIgnoresForwardedHostAndPort(): void
+    {
+        $this->enable();
+        (new CloudflareProxiesProvider(app()))->boot();
+
+        $request = $this->makeRequest(self::CLOUDFLARE_EDGE_IP, [
+            'HTTP_HOST' => 'app.example.com',
+            'HTTP_X_FORWARDED_FOR' => self::CLIENT_IP,
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+            'HTTP_X_FORWARDED_HOST' => 'attacker.example.net',
+            'HTTP_X_FORWARDED_PORT' => '8443',
+        ]);
+
+        $this->assertSame(self::CLIENT_IP, $request->ip());
+        $this->assertSame('app.example.com', $request->getHost());
+        $this->assertSame(443, (int) $request->getPort());
+        $this->assertSame('https://app.example.com', $request->getSchemeAndHttpHost());
+    }
+
+    /**
+     * @return void
+     */
     public function testLumenTrustsLoadBalancerFromExtra(): void
     {
         $this->enable('10.0.1.0/24');

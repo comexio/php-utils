@@ -24,11 +24,13 @@ final class TrustedProxyResolver
     /**
      * Headers X-Forwarded-* confiados quando o peer esta na lista.
      *
+     * Somente FOR e PROTO: a Cloudflare repassa X-Forwarded-Host e X-Forwarded-Port enviados
+     * pelo cliente, entao confiar neles permitiria forjar host/porta (getHost(), url(), redirects).
+     * O Host original e preservado pela Cloudflare e a porta e derivada do esquema.
+     *
      * @var int
      */
     const TRUSTED_HEADERS = Request::HEADER_X_FORWARDED_FOR
-        | Request::HEADER_X_FORWARDED_HOST
-        | Request::HEADER_X_FORWARDED_PORT
         | Request::HEADER_X_FORWARDED_PROTO;
 
     /**
